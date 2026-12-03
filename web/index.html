@@ -46,6 +46,7 @@ td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-sp
 th:first-child,td:first-child{text-align:left}
 .buy h2{color:var(--buy)}.sell h2{color:var(--sell)}
 .buy td.p{color:var(--buy);font-weight:700}.sell td.p{color:var(--sell);font-weight:700}
+.buy.off table{opacity:.35}.buy.off td.p{text-decoration:line-through}
 .note{font-size:14px;color:var(--mute);margin:8px 0 0}
 .gap{grid-column:1/-1;border-left:4px solid var(--buy);background:var(--panel);padding:10px 14px;margin:0}
 .gap b{font-family:Manrope,sans-serif}
@@ -92,7 +93,7 @@ details li{margin:4px 0}
       <label>공식<select id="formula"><option value="skill">실력공식</option><option value="basic">기본공식</option></select></label>
       <label class="full">방식<select id="mode"><option value="accumulate">적립식</option><option value="hold">거치식</option><option value="withdraw">인출식</option></select></label>
       <label>직전 V (V1)<input id="v1" type="number" step="0.01" inputmode="decimal"></label>
-      <label>현재 Pool<input id="pool" type="number" step="0.01" inputmode="decimal"></label>
+      <label>현재 Pool (배당 포함)<input id="pool" type="number" step="0.01" inputmode="decimal"></label>
       <label>보유 개수<input id="shares" type="number" min="1" step="1" inputmode="numeric"></label>
       <label>현재가<input id="price" type="number" step="0.01" inputmode="decimal"></label>
       <label>G (기울기)<input id="g" type="number" min="1" step="1" inputmode="decimal"></label>
@@ -102,12 +103,14 @@ details li{margin:4px 0}
       <label>Pool 한도 %<input id="lim" type="number" min="0" max="100" step="5"></label>
       <label class="full">매도표 행 수<input id="rows" type="number" min="1" max="60" step="1"></label>
       <p class="err" id="err" hidden></p>
-      <button type="button" class="ghost full" id="reset">62주차 예시 값으로 채우기</button>
+      <button type="button" class="ghost" id="reset">7기 15주차 예시</button>
+      <button type="button" class="ghost" id="reset62">62주차 예시</button>
+      <p class="calc">0개에서 시작할 때는 첫 매수 뒤 그 평가금을 직전 V, 남은 돈을 현재 Pool, 1개를 보유 개수로 넣고 1주차부터 계산합니다(7기: 71.17 / 28.83 / 1개).</p>
     </form>
 
     <div class="tables">
       <p class="gap" id="gap" hidden></p>
-      <section class="buy">
+      <section class="buy" id="buySec">
         <h2>예약매수표</h2>
         <div class="scroll"><table><thead><tr><th>개수</th><th>매수점</th><th>남은 Pool</th></tr></thead><tbody id="buyB"></tbody></table></div>
         <p class="note" id="buyNote"></p>
@@ -145,7 +148,9 @@ details li{margin:4px 0}
       <li>사이클 첫 월요일 밤 9시 반 전에 2주치 예약주문을 걸고, 2주 동안은 손대지 않습니다.</li>
       <li>잔량주문이라 이미 체결된 수량은 중복 체결되지 않습니다.</li>
       <li>본장 체결만 기준입니다. 애프터장에서 더 체결됐다면, 사이클 끝에 가격이 올라 있으면 초과분을 팔아 맞추고, 내려 있으면 다음 매수를 보유 개수 다음 칸부터 겁니다.</li>
-      <li>현재가가 첫 매수점보다 훨씬 낮으면 지정가 표 대신 Pool 한도 근처까지 시초가 시장가로 삽니다.</li>
+      <li>현재가가 첫 매수점보다 훨씬 낮으면 표는 무시합니다. 7기 방식: 사이클 첫 월요일 하루만, 전일 종가 +10%를 정수 달러로 올린 가격에 LOC 매수로 Pool 한도 안의 개수를 사고, 나머지 기간은 아무것도 하지 않습니다. 매도점도 너무 높으면 매도는 걸지 않습니다. (2022년 62주차에는 시초가 시장가로 샀습니다.)</li>
+      <li>0개에서 시작할 때(7기): Pool로 첫 매수를 하고, 그 평가금을 첫 V로 잡습니다.</li>
+      <li>Pool에는 받은 배당금도 더해서 넣습니다.</li>
       <li>중간합류·증액은 평단 없이, 따라갈 기수의 개수와 Pool을 N배로 맞춥니다.</li>
       <li>매도표를 2개씩 묶어 거는 규칙은 아직 확인되지 않았습니다. 기본은 1개씩입니다.</li>
     </ol>
@@ -155,7 +160,8 @@ details li{margin:4px 0}
 
 <script id="vr-core">
 /* VR-CORE START */
-/* VR 계산 로직 (브라우저용). vr/core.py와 같은 규칙: 내부는 원값, 표시만 반올림.
+/* VR 계산 로직 (브라우저용). vr/core.py와 같은 규칙(7기 시트 방식): 다음 V는 반올림한 값을 쓰고,
+   매수·매도점은 원값을 표시할 때 반올림, Pool은 반올림한 가격으로 누적.
    CLAUDE.md 2~3장 참고. 브라우저에서는 window.VR, Node에서는 module.exports. */
 (function (root) {
   'use strict';
@@ -205,7 +211,7 @@ details li{margin:4px 0}
     var rows = [], remaining = pool;
     for (var k = 1; k <= maxRows; k++) {
       var price = minValue / (shares + k - 1);
-      var after = remaining - price;
+      var after = remaining - round2(price);
       if (after < floor || after < 0) break;
       remaining = after;
       rows.push({ shares: shares + k, rawPrice: price, rawPool: remaining,
@@ -219,7 +225,7 @@ details li{margin:4px 0}
     var out = [], remaining = pool, n = Math.min(rows, shares);
     for (var k = 1; k <= n; k++) {
       var price = maxValue / (shares - k + 1);
-      remaining += price;
+      remaining += round2(price);
       out.push({ shares: shares - k, rawPrice: price, rawPool: remaining,
                  price: round2(price), pool: round2(remaining) });
     }
@@ -231,9 +237,15 @@ details li{margin:4px 0}
     return Math.floor(pool * (limit == null ? 0.75 : limit) / price);
   }
 
-  // 직전 사이클 값 → 다음 V, 밴드, 매수표·매도표
+  // 갭 매수용 LOC 가격: 전일 종가 × (1 + markup)을 정수 달러로 올림 (7기: 71.17→79, 48.85→54)
+  function locBuyPrice(close, markup) {
+    if (!(close > 0)) throw new Error('종가는 0보다 커야 합니다');
+    return Math.ceil(Number((close * (1 + (markup == null ? 0.1 : markup))).toFixed(6)));
+  }
+
+  // 직전 사이클 값 → 다음 V(반올림), 밴드, 매수표·매도표
   function planCycle(o) {
-    var v = nextV(o);
+    var v = round2(nextV(o));
     var b = bands(v, o.bandWidth);
     var p0 = o.pool + (o.flow || 0);
     var lim = o.limit == null ? POOL_LIMITS[o.mode || 'accumulate'] : o.limit;
@@ -246,7 +258,7 @@ details li{margin:4px 0}
 
   var api = { round2: round2, POOL_LIMITS: POOL_LIMITS, nextV: nextV, nextVBasic: nextVBasic,
               nextVSkill: nextVSkill, bands: bands, buyTable: buyTable, sellTable: sellTable,
-              marketBuySuggestion: marketBuySuggestion, planCycle: planCycle };
+              marketBuySuggestion: marketBuySuggestion, locBuyPrice: locBuyPrice, planCycle: planCycle };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.VR = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -258,7 +270,8 @@ const $ = (id) => document.getElementById(id);
 const fmt = (x) => (isFinite(x) ? VR.round2(x).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FIELDS = ['week', 'formula', 'mode', 'v1', 'pool', 'shares', 'price', 'g', 'flow', 'bw', 'lim', 'rows'];
-const EXAMPLE = { week: 62, formula: 'skill', mode: 'accumulate', v1: 15205.76, pool: 76.73, shares: 233, price: 22.67, g: 11, flow: 250, bw: 15, lim: 75, rows: 13 };
+const EXAMPLE = { week: 15, formula: 'skill', mode: 'accumulate', v1: 750.39, pool: 48.95, shares: 11, price: 48.85, g: 10, flow: 100, bw: 15, lim: 75, rows: 10 };
+const EXAMPLE62 = { week: 62, formula: 'skill', mode: 'accumulate', v1: 15205.76, pool: 76.73, shares: 233, price: 22.67, g: 11, flow: 250, bw: 15, lim: 75, rows: 13 };
 const LIMIT_PCT = { accumulate: 75, hold: 50, withdraw: 25 };
 const LS = 'vr-calc-inputs';
 
@@ -313,11 +326,16 @@ function render() {
   $('sellB').innerHTML = p ? p.sells.map(row).join('') : '';
   $('buyNote').textContent = p ? `Pool 한도 ${Math.round(p.limit * 100)}%: 남은 Pool이 ${fmt(p.poolFloor)} 아래로 내려가는 행부터는 걸지 않습니다.` : '';
   const gap = $('gap');
-  if (p && p.buys.length && input.price > 0 && input.price < p.buys[0].rawPrice * 0.97) {
+  // 첫 매수점은 매수표가 비어 있어도(Pool이 작을 때) 최소값 ÷ 보유 개수로 구할 수 있다.
+  const firstBuy = p ? p.min / Math.floor(input.shares) : NaN;
+  const isGap = !!p && input.price > 0 && input.price < firstBuy * 0.97;
+  if (isGap) {
     const n = VR.marketBuySuggestion(p.p0, input.price, p.limit);
-    gap.innerHTML = `현재가 <b>${fmt(input.price)}</b>가 첫 매수점 <b>${fmt(p.buys[0].rawPrice)}</b>보다 한참 낮습니다. 갭이 크면 지정가 표 대신 시초가 시장가로 <b>${n}개</b>(시작 Pool × ${Math.round(p.limit * 100)}% ÷ 현재가)를 사는 방법이 안내돼 있습니다.`;
+    const loc = VR.locBuyPrice(input.price);
+    gap.innerHTML = `현재가 <b>${fmt(input.price)}</b>가 첫 매수점 <b>${fmt(firstBuy)}</b>보다 한참 낮아서 <b>아래 예약매수표는 걸지 않습니다.</b> 지정가가 현재가보다 높아 바로 체결되고 Pool을 한도 넘게 쓰게 됩니다.<br>7기 방식: 사이클 첫 월요일 하루만 <b>LOC ${loc}달러에 ${n}개</b>를 매수 시도하고 나머지 기간은 아무것도 하지 않습니다. (가격 = 현재가 +10%를 정수 달러로 올림, 개수 = 시작 Pool × ${Math.round(p.limit * 100)}% ÷ 현재가) 매도점도 현재가보다 한참 높으면 매도는 걸지 않아도 됩니다.`;
     gap.hidden = false;
   } else gap.hidden = true;
+  $('buySec').classList.toggle('off', isGap);
   $('saveBtn').disabled = !p || !store || !isFinite(input.week);
   drawChart();
 }
@@ -405,8 +423,9 @@ $('saveBtn').addEventListener('click', async () => {
 });
 $('contBtn').addEventListener('click', () => {
   const l = records[records.length - 1]; if (!l) return;
-  fill({ week: l.week + 2, formula: l.formula, mode: l.mode, v1: VR.round2(l.v), g: l.g, shares: l.shares, flow: Math.abs(l.flow) });
-  $('pool').value = ''; $('price').value = ''; $('pool').focus(); compute();
+  fill({ week: l.week + 2, formula: l.formula, mode: l.mode, v1: VR.round2(l.v), g: l.g, flow: Math.abs(l.flow) });
+  // 2주 동안 체결로 보유 개수가 바뀌었을 수 있으므로 개수·Pool·현재가는 새로 입력받는다.
+  $('shares').value = ''; $('pool').value = ''; $('price').value = ''; $('shares').focus(); compute();
 });
 $('recB').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button.del'); if (!b || !store) return;
@@ -417,6 +436,7 @@ $('mode').addEventListener('change', () => { $('lim').value = LIMIT_PCT[$('mode'
 $('f').addEventListener('input', compute);
 $('f').addEventListener('submit', (e) => e.preventDefault());
 $('reset').addEventListener('click', () => { fill(EXAMPLE); compute(); });
+$('reset62').addEventListener('click', () => { fill(EXAMPLE62); compute(); });
 
 fill(Object.assign({}, EXAMPLE, lsGet(LS) || {}));
 compute();

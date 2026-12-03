@@ -2,9 +2,11 @@
 
 공식과 근거는 CLAUDE.md 2~3장을 따른다. 입출력·상태가 없는 순수 함수만 둔다.
 
-정밀도 규칙: 내부 계산(V, 밴드, 매수·매도점, Pool 누적)은 반올림 없이 원값으로 한다.
-반올림은 표에 보여 줄 때만 한다. 62주차 매수표의 Pool 225.04는 반올림하지 않은
-매수점으로 누적해야 나오는 값이라 이 규칙을 확인할 수 있다(반올림값으로 빼면 225.05).
+정밀도 규칙(VR 7기 시트 기준, CLAUDE.md 3-3):
+- 다음 V는 소수 둘째 자리로 반올림한 뒤 밴드를 계산한다(7기 1주차 최소값 147.94).
+- 매수·매도점은 최소·최대값을 나눈 원값을 표시할 때 반올림하고,
+  Pool은 반올림한 가격으로 빼고 더한다(7기 15주차 27.26, 329.32).
+2022년(62주차) 시트는 Pool을 원값으로 누적해서 225.04가 나왔지만, 7기 방식으로는 225.05다.
 """
 
 from __future__ import annotations
@@ -80,7 +82,7 @@ def start_pool(pool: float, flow: float = 0.0) -> float:
 class OrderRow:
     shares: int       # 체결 후 보유 개수
     raw_price: float  # 반올림 전 지정가
-    raw_pool: float   # 체결 후 Pool (반올림 전 누적)
+    raw_pool: float   # 체결 후 Pool (반올림한 가격으로 누적)
 
     @property
     def price(self) -> float:
@@ -105,7 +107,7 @@ def buy_table(min_value: float, shares: int, pool: float,
     remaining = pool
     for k in range(1, max_rows + 1):
         price = min_value / (shares + k - 1)
-        after = remaining - price
+        after = remaining - round2(price)
         if after < floor_pool or after < 0:
             break
         remaining = after
@@ -119,7 +121,7 @@ def sell_table(max_value: float, shares: int, pool: float, rows: int = 10) -> li
     remaining = pool
     for k in range(1, min(rows, shares) + 1):
         price = max_value / (shares - k + 1)
-        remaining += price
+        remaining += round2(price)
         out.append(OrderRow(shares - k, price, remaining))
     return out
 
@@ -129,6 +131,17 @@ def market_buy_suggestion(pool: float, price: float, limit: float = 0.75) -> int
     if price <= 0:
         raise ValueError("현재가는 0보다 커야 합니다")
     return math.floor(pool * limit / price)
+
+
+def loc_buy_price(close: float, markup: float = 0.10) -> int:
+    """갭 매수용 LOC 가격 제안: 전일 종가 × (1 + markup)을 정수 달러로 올림.
+
+    VR 7기 초반 실제 값: 종가 71.17 → 79달러, 48.85 → 54달러.
+    체결을 보장하려고 높게 거는 것이라 실제 체결은 그날 종가로 된다.
+    """
+    if close <= 0:
+        raise ValueError("종가는 0보다 커야 합니다")
+    return math.ceil(round(close * (1 + markup), 6))
 
 
 # --- 한 사이클 묶음 --------------------------------------------------------
@@ -151,8 +164,9 @@ def plan_cycle(*, v1: float, pool: float, g: float, shares: int, flow: float = 0
     """직전 사이클 값 → 다음 V, 밴드, 2주치 매수표·매도표.
 
     limit을 주지 않으면 mode의 기본 한도를 쓴다.
+    다음 V는 소수 둘째 자리로 반올림한 값을 쓴다(7기 시트 방식).
     """
-    v = next_v(v1, pool, g, flow, e=e, formula=formula)
+    v = round2(next_v(v1, pool, g, flow, e=e, formula=formula))
     lo, hi = bands(v, band_width)
     p0 = start_pool(pool, flow)
     lim = pool_limit(mode) if limit is None else limit

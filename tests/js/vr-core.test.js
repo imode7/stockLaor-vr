@@ -49,12 +49,40 @@ test('케이스 B: 실력공식 62주차', () => {
   assert.equal(VR.round2(p.p0), 326.73);
   const buys = VR.buyTable(p.min, 233, p.p0, null, 5);
   assert.deepEqual(prices(buys), [50.95, 50.73, 50.52, 50.3, 50.09]);
-  assert.deepEqual(pools(buys).slice(0, 2), [275.78, 225.04]);
+  // 2022년 시트는 원값 누적으로 225.04, 464.90, 1246.81. 7기 방식(반올림 가격 누적)은 0.01씩 다르다.
+  assert.deepEqual(pools(buys).slice(0, 2), [275.78, 225.05]);
   assert.deepEqual(prices(p.sells).slice(0, 3), [68.93, 69.23, 69.53]);
-  assert.deepEqual(pools(p.sells).slice(0, 2), [395.66, 464.9]);
+  assert.deepEqual(pools(p.sells).slice(0, 2), [395.66, 464.89]);
   const last = p.sells[p.sells.length - 1];
-  assert.deepEqual([last.shares, last.price, last.pool], [220, 72.68, 1246.81]);
+  assert.deepEqual([last.shares, last.price, last.pool], [220, 72.68, 1246.82]);
   assert.equal(VR.marketBuySuggestion(326.73, 22.67, 0.75), 10);
+});
+
+test('케이스 E: 7기 1주차 (V 반올림 후 밴드)', () => {
+  const p = VR.planCycle({ formula: 'skill', v1: 71.17, pool: 28.83, g: 10, e: 71.17, flow: 100,
+                           shares: 1, mode: 'accumulate', sellRows: 1 });
+  assert.equal(p.v, 174.05);
+  assert.equal(VR.round2(p.min), 147.94);
+  assert.equal(VR.round2(p.max), 200.16);
+  assert.deepEqual(VR.buyTable(p.min, 1, p.p0, null, 1), []);
+  assert.deepEqual([p.sells[0].shares, p.sells[0].price, p.sells[0].pool], [0, 200.16, 328.99]);
+  assert.equal(VR.locBuyPrice(71.17), 79);
+  assert.equal(VR.marketBuySuggestion(128.83, 71.17, 0.75), 1);
+});
+
+test('케이스 F: 7기 15주차 (반올림 가격으로 Pool 누적)', () => {
+  const p = VR.planCycle({ formula: 'skill', v1: 750.39, pool: 48.95, g: 10, e: 537.35, flow: 100,
+                           shares: 11, mode: 'accumulate', sellRows: 2 });
+  assert.equal(p.v, 821.6);
+  assert.equal(VR.round2(p.min), 698.36);
+  assert.equal(VR.round2(p.max), 944.84);
+  const b = VR.buyTable(p.min, 11, p.p0, null, 2);
+  assert.deepEqual(b.map((r) => [r.shares, r.price, r.pool]), [[12, 63.49, 85.46], [13, 58.2, 27.26]]);
+  assert.deepEqual(p.sells.map((r) => [r.shares, r.price, r.pool]), [[10, 85.89, 234.84], [9, 94.48, 329.32]]);
+  assert.deepEqual(prices(p.buys), [63.49]);
+  assert.equal(VR.locBuyPrice(48.85), 54);
+  assert.equal(VR.locBuyPrice(50), 55);
+  assert.equal(VR.marketBuySuggestion(148.95, 48.85, 0.75), 2);
 });
 
 test('케이스 C: 기본공식', () => {
