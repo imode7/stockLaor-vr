@@ -14,8 +14,8 @@
   잔량주문이라 한 칸은 한 번만 체결된다. 표는 사이클 시작에 고정되므로 같은 날 매수·매도가 함께 닿아도
   어느 쪽을 먼저 처리하든 결과(개수·Pool)는 같다.
 - 갭(종가 < 첫 매수점 × gap_threshold, 또는 보유 0개)이면 매수표를 쓰지 않고
-  gap_mode="loc": 첫 거래일 LOC(가격 = 계획일 종가 × 1.1 정수 올림, 체결은 그날 종가)로 floor(P0 × 한도 ÷ 종가)개,
-  gap_mode="open": 첫 거래일 시가에 같은 개수, gap_mode="none": 갭 판정 없이 표를 그대로 건다.
+  gap_mode="loc": 첫 거래일 LOC(가격 = 계획일 종가 × 1.1 정수 올림, 체결은 그날 종가)로 floor(P0 ÷ (종가 × 1.1))개(7기),
+  gap_mode="open": 첫 거래일 시가에 floor(P0 × 한도 ÷ 종가)개(2022년 62주차), gap_mode="none": 갭 판정 없이 표를 그대로 건다.
 - 분할일에는 개수 × 비율, 남은 주문은 가격 ÷ 비율·수량 × 비율로 바뀐다(증권사 처리와 같음). V와 Pool은 그대로.
 - 배당은 배당락일에 그 전날 보유 개수 × 주당 배당 × (1 − 세율)을 Pool에 더한다.
 - 수수료는 체결 금액 × fee로 매수 때 더 내고 매도 때 덜 받는다.
@@ -30,7 +30,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from .core import Mode, loc_buy_price, market_buy_suggestion, plan_cycle, pool_limit, round2
+from .core import Mode, loc_buy_count, loc_buy_price, market_buy_suggestion, plan_cycle, pool_limit, round2
 
 DISCLAIMER = "과거 데이터 기반 시뮬레이션이며 미래 수익을 보장하지 않습니다."
 
@@ -227,13 +227,15 @@ def run_backtest(bars: list[Bar], cfg: BacktestConfig | None = None,
                                          and bar.close < plan.min_value / st.shares * cfg.gap_threshold)
             o = _Orders(sell_base=plan.max_value, sell_n=st.shares)
             if rec.gap:
-                n = market_buy_suggestion(plan.start_pool, bar.close, lim)
-                rec.gap_shares = n
                 if cfg.gap_mode == "open":
+                    n = market_buy_suggestion(plan.start_pool, bar.close, lim)
                     o.open_buy = n
                 else:
-                    o.loc = [loc_buy_price(bar.close, cfg.loc_markup), n]
-                    rec.loc_price = o.loc[0]
+                    price = loc_buy_price(bar.close, cfg.loc_markup)
+                    n = loc_buy_count(plan.start_pool, bar.close, cfg.loc_markup)
+                    o.loc = [price, n]
+                    rec.loc_price = price
+                rec.gap_shares = n
             else:
                 o.buys = [[round2(r.raw_price), 1] for r in plan.buys]
             st.orders = o

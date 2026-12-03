@@ -83,6 +83,7 @@ test('케이스 F: 7기 15주차 (반올림 가격으로 Pool 누적)', () => {
   assert.equal(VR.locBuyPrice(48.85), 54);
   assert.equal(VR.locBuyPrice(50), 55);
   assert.equal(VR.marketBuySuggestion(148.95, 48.85, 0.75), 2);
+  assert.equal(VR.locBuyCount(148.95, 48.85), 2);
 });
 
 test('케이스 C: 기본공식', () => {
@@ -102,4 +103,11 @@ test('경계값', () => {
   assert.throws(() => VR.buyTable(100, 0, 10));
   assert.throws(() => VR.nextV({ formula: 'skill', v1: 1, pool: 1, g: 10 }));
   assert.throws(() => VR.bands(100, 1.5));
+});
+
+test('7기 갭 LOC 개수 = 시작 Pool ÷ (종가 × 1.1)', () => {
+  const c = [[128.83, 71.17, 1], [159.82, 72.37, 2], [115.5, 72.64, 1], [155.75, 68.21, 2], [114.47, 62.01, 1], [155.01, 57.68, 2], [148.95, 48.85, 2]];
+  assert.deepEqual(c.map(([p, x]) => VR.locBuyCount(p, x)), c.map((r) => r[2]));
+  assert.equal(VR.locBuyCount(55, 50), 1);
+  assert.throws(() => VR.locBuyCount(100, 0));
 });

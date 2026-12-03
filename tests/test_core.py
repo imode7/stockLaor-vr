@@ -6,6 +6,7 @@ from vr import (
     Mode,
     bands,
     buy_table,
+    loc_buy_count,
     loc_buy_price,
     market_buy_suggestion,
     next_v,
@@ -184,6 +185,19 @@ class TestCaseF:
 
 def test_loc_buy_price_exact_values_not_bumped():
     assert loc_buy_price(50) == 55  # 50 × 1.1 = 55.000000000000007 → 56이 되면 안 된다
+
+
+# 7기 갭 사이클: (주차, 시작 Pool, 계획일 종가, 실제 LOC 개수). 75% 규칙은 3·9주차에 1개가 나와 틀린다.
+SEVENTH_LOC = [(1, 128.83, 71.17, 1), (3, 159.82, 72.37, 2), (5, 115.50, 72.64, 1), (9, 155.75, 68.21, 2),
+               (11, 114.47, 62.01, 1), (13, 155.01, 57.68, 2), (15, 148.95, 48.85, 2)]
+
+
+def test_loc_buy_count_7기():
+    assert [loc_buy_count(p, c) for _, p, c, _ in SEVENTH_LOC] == [n for *_, n in SEVENTH_LOC]
+    assert [market_buy_suggestion(p, c, 0.75) for _, p, c, _ in SEVENTH_LOC] == [1, 1, 1, 1, 1, 2, 2]
+    assert loc_buy_count(55, 50) == 1  # 55 ÷ 55 = 1 (부동소수 오차로 0이 되면 안 된다)
+    with pytest.raises(ValueError):
+        loc_buy_count(100, 0)
 
 
 # --- 케이스 C: 기본공식 ----------------------------------------------------

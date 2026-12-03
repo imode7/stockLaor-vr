@@ -148,6 +148,19 @@ def loc_buy_price(close: float, markup: float = 0.10) -> int:
     return math.ceil(round(close * (1 + markup), 6))
 
 
+def loc_buy_count(pool: float, close: float, markup: float = 0.10) -> int:
+    """갭 LOC 매수 개수(7기): floor(시작 Pool ÷ (전일 종가 × 1.1)).
+
+    LOC 상한가로 체결돼도 Pool이 음수가 되지 않는 최대 개수. 7기 1~15주차 7개 사이클 모두 일치
+    (3주차 159.82 ÷ 79.61 = 2개, 9주차 155.75 ÷ 75.03 = 2개). 정수로 올린 LOC 가격(3주차 80)으로 나누면
+    3주차가 1개가 되어 맞지 않는다(실제 주문가는 79.5). 75% 규칙(market_buy_suggestion)으로는 3·9주차가 1개.
+    2022년 시초가 시장가 매수(62주차 10개)는 75% 규칙과 맞는다.
+    """
+    if close <= 0:
+        raise ValueError("종가는 0보다 커야 합니다")
+    return math.floor(round(pool / (close * (1 + markup)), 9))
+
+
 # --- 한 사이클 묶음 --------------------------------------------------------
 
 @dataclass(frozen=True)

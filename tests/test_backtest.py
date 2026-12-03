@@ -4,8 +4,9 @@ import json
 import os
 
 import pytest
+from dataclasses import replace
 
-from vr import Mode
+from vr import Mode, round2
 from vr.backtest import (
     BacktestConfig,
     Bar,
@@ -104,20 +105,49 @@ def test_adj_close가_없으면_분할_배당_없이():
     assert derive_events([bar("2024-01-05", 1, 1, 1, 1), bar("2024-01-08", 1, 1, 1, 2)]) == ({}, {})
 
 
-def test_7기_실데이터():
-    """VR 7기(2026-08-21 시작, 100달러, 2주마다 100달러, G=10, 실력공식, ±15%).
+# VR 7기 실제 기록(팬딩 「VR 7기 (적립식)」 1~15주차, CLAUDE.md 케이스 G)
+# 주차: (보유, E, 마지막 Pool, 직전 V, 다음 V, 다음 최소값, 갭 매수 개수, 이번 사이클 매수 금액)
+SEVENTH = {
+    1: (1, 71.17, 28.83, 71.17, 174.05, 147.94, 1, 69.01),
+    3: (2, 144.74, 59.82, 174.05, 275.40, 234.09, 2, 144.32),
+    5: (4, 290.56, 15.50, 275.40, 379.35, 322.45, 1, 78.91),
+    7: (5, 405.05, 37.25, 379.35, 487.14, 414.07, 0, 81.50),   # 갭 아님: 지정가 82.81, 시초가 81.50 체결
+    9: (6, 409.26, 55.75, 487.14, 580.40, 493.34, 2, 141.28),
+    11: (8, 496.08, 14.47, 580.40, 668.51, 568.23, 1, 59.46),
+    13: (9, 519.12, 55.01, 668.51, 750.39, 637.83, 2, 106.06),
+    15: (11, 537.35, 48.95, 750.39, 821.60, 698.36, 2, 0.0),
+}
 
-    1주차 V와 LOC, 13주차 LOC 64달러 2개, 15주차 보유 11개는 실제 기록과 같다.
-    15주차 Pool·직전 V는 실제(48.95, 750.39)와 약 10달러 다르다(원인 미확인, CLAUDE.md 6장).
-    """
+
+def _seventh(open_1005=None):
     bars = load_prices_csv(os.path.join(FIX, "tqqq_2026h2.csv"))
-    r = run_backtest(bars, BacktestConfig(start="2026-08-21", end="2026-11-27", start_cash=100, flow=100))
+    if open_1005 is not None:
+        bars = [replace(b, open=open_1005) if b.date == "2026-10-05" else b for b in bars]
+    return run_backtest(bars, BacktestConfig(start="2026-08-21", end="2026-11-27", start_cash=100, flow=100))
+
+
+def test_7기_실데이터_1_15주차_전부_일치():
+    """10/5 시가를 증권사 기준 81.50으로 두면(데이터는 80.95) 모든 사이클이 소수점까지 같다.
+
+    배당은 adj_close 비율에서 뽑은 0.1557 × 4개 × (1 − 15%) = 0.66으로 실제 Pool 정리와 같다.
+    """
+    r = _seventh(open_1005=81.50)
+    assert r.dividends == pytest.approx(0.66, abs=0.005)
+    got = {c.week: (c.shares, c.e, c.pool, c.v1, c.v, round2(c.min_value), c.gap_shares, round2(c.buy_amount))
+           for c in r.cycles}
+    assert got == SEVENTH
     w = {c.week: c for c in r.cycles}
-    assert (w[1].shares, w[1].pool, w[1].v, w[1].loc_price, w[1].gap_shares) == (1, 28.83, 174.05, 79, 1)
-    assert w[1].buy_amount == pytest.approx(69.01)  # 8/24 종가에 LOC 체결
-    assert (w[13].loc_price, w[13].gap_shares, w[13].buys) == (64, 2, 2)
-    assert w[15].shares == 11
-    assert all(c.gap for c in r.cycles)
+    assert [w[k].gap for k in sorted(w)] == [True, True, True, False, True, True, True, True]
+    assert (w[1].loc_price, w[13].loc_price, w[15].loc_price) == (79, 64, 54)
+
+
+def test_7기_실데이터_시가_데이터_그대로():
+    """데이터 시가 80.95로는 7주차 체결이 0.55 싸서 그 뒤 Pool이 0.55씩 많다. 개수와 갭 판단은 같다."""
+    r = _seventh()
+    w = {c.week: c for c in r.cycles}
+    assert w[7].buy_amount == pytest.approx(80.95)
+    assert w[15].pool == pytest.approx(48.95 + 0.55)
+    assert [c.shares for c in r.cycles] == [v[0] for v in SEVENTH.values()]
 
 
 def test_단순_적립():
