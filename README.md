@@ -42,13 +42,34 @@ https://claude.ai/artifact/C1koNonCRUR9iZGyZQhasC (소유자만 열 수 있는 �
 
 공식의 출처, 실제 중계표로 검증한 숫자, 아직 확인되지 않은 규칙은 [CLAUDE.md](CLAUDE.md)에 정리돼 있습니다.
 
+## 백테스트
+
+웹 페이지의 **백테스트** 탭(주소 끝 `#backtest`)에서 과거 TQQQ 일봉으로 2주 사이클 예약주문을 그대로 돌려 봅니다.
+
+- 시작일, 종료일, 시작금, 적립금, 방식, 공식, G, 밴드 폭, Pool 한도, 수수료, 갭일 때 처리, 배당 세율을 바꾸면 바로 다시 계산합니다. "7기 설정", "원문 10년 설정" 버튼이 있습니다.
+- 결과: 최종 총액, 넣은 돈, 수익률, 연환산(XIRR), MDD, 평균 현금 비중, 계좌 총액 그래프(로그 눈금), 같은 날짜·같은 금액의 TQQQ·QQQ·SPY 단순 적립 비교, 사이클별 기록.
+- 가격 데이터는 `web/data/`에 2010-02 ~ 2026-12-02 TQQQ·QQQ·SPY가 들어 있습니다(Twelve Data). 최신으로 바꾸려면 [twelvedata.com](https://twelvedata.com) 무료 API 키를 넣고 **갱신**을 누릅니다. claude.ai 페이지에서는 외부 API 호출이 막혀 있을 수 있으니, 그때는 `web/index.html`을 내려받아 브라우저로 열어 갱신하고 CSV로 내보낸 뒤 claude.ai 페이지에 올리면 됩니다.
+- 가격은 실제 거래가를 쓰고, 분할과 배당은 조정 종가(`adj_close`)와의 비율에서 찾아 반영합니다.
+
+> 과거 데이터 기반 시뮬레이션이며 미래 수익을 보장하지 않습니다. 애프터장, 환전 비용, 호가 단위는 반영하지 않습니다.
+
+명령줄:
+
+```bash
+python3 -m vr.backtest web/data/tqqq.csv --start 2010-02-11 --end 2020-02-11 --formula basic --compare web/data/qqq.csv web/data/spy.csv
+```
+
 ## 파일 구성
 
 ```
-web/index.html         웹 페이지 한 파일 (입력, 주문표, 기록, 그래프, 계산 로직 포함)
+web/index.html         웹 페이지 한 파일 (계산기, 기록, 백테스트, 계산 로직 포함)
+web/data/              백테스트 기본 가격 데이터 (TQQQ, QQQ, SPY 일봉)
 vr/core.py             같은 계산 로직의 Python 버전
+vr/backtest.py         백테스트 Python 버전 (명령줄로도 실행)
 tests/test_core.py     Python 테스트 (실제 중계 숫자 케이스 A~F)
-tests/js/              index.html 안의 계산 로직 테스트 (같은 케이스)
+tests/test_backtest.py 백테스트 체결 규칙, 분할·배당, 7기 실데이터 테스트
+tests/fixtures/        테스트용 가격 데이터와 Python·JS 백테스트 비교용 결과
+tests/js/              index.html 안의 계산·백테스트 로직 테스트
 CLAUDE.md              공식, 검증 케이스, 운영 규칙, 미확인 사항
 ```
 
@@ -71,7 +92,7 @@ python3 -m pytest -q
 ```
 
 ```bash
-node --test tests/js/vr-core.test.js
+node --test tests/js/*.test.js
 ```
 
-계산 로직은 Python(`vr/core.py`)과 `web/index.html` 안의 `VR-CORE` 블록 두 곳에 있습니다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌려 주세요.
+계산 로직은 Python(`vr/core.py`, `vr/backtest.py`)과 `web/index.html` 안의 `VR-CORE`, `VR-BACKTEST` 블록 두 곳에 있습니다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌려 주세요.

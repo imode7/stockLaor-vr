@@ -18,8 +18,12 @@ from enum import Enum
 
 
 def round2(x: float) -> float:
-    """소수 둘째 자리 사사오입(버림 아님). float 표기 오차(2.675 등)에 영향받지 않는다."""
-    return float(Decimal(repr(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    """소수 둘째 자리 사사오입(버림 아님).
+
+    유효숫자 15자리로 정리한 뒤 반올림해서 float 누적 오차(1761.0349999999996 → 1761.035)와
+    표기 오차(2.675)에 영향받지 않는다. JS의 round2(toPrecision(15))와 같은 결과를 낸다.
+    """
+    return float(Decimal(format(x, ".15g")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 class Mode(str, Enum):
@@ -173,7 +177,8 @@ def plan_cycle(*, v1: float, pool: float, g: float, shares: int, flow: float = 0
     return CyclePlan(
         v=v, min_value=lo, max_value=hi, start_pool=p0,
         pool_floor=(1 - lim) * p0,
-        buys=buy_table(lo, shares, p0, limit=lim),
+        # 보유가 0개면 매수점을 정할 수 없다(첫 매수·전량 매도 뒤). 표는 비우고 V·밴드만 낸다.
+        buys=buy_table(lo, shares, p0, limit=lim) if shares >= 1 else [],
         sells=sell_table(hi, shares, p0, rows=sell_rows),
     )
 

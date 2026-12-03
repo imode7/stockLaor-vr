@@ -1,5 +1,5 @@
 // web/index.html 안의 계산 로직(VR-CORE 블록)을 CLAUDE.md 4장 케이스로 검증.
-// 실행: node --test tests/js/vr-core.test.js
+// 실행: node --test tests/js/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
