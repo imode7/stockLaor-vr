@@ -94,6 +94,9 @@ details li{margin:4px 0}
 .ok{color:var(--ink)}
 .chk{flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
 .chk input{width:auto}
+.opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.send .calc{flex:1 1 220px}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.kv{grid-template-columns:repeat(2,auto)}.bt{grid-template-columns:1fr}.btres{order:-1}}
 @media(max-width:640px){.head{grid-template-columns:1fr}.tables{grid-template-columns:1fr}table{font-size:13px}th,td{padding:6px 4px}.save label{width:calc(50% - 4px)}}
 </style>
@@ -133,6 +136,8 @@ details li{margin:4px 0}
       <p class="err" id="err" hidden></p>
       <button type="button" class="ghost" id="reset">7기 15주차 예시</button>
       <button type="button" class="ghost" id="reset62">62주차 예시</button>
+      <button type="button" class="ghost full" id="fromBtBtn">백테스트에서 가져오기</button>
+      <p class="calc" id="fromBt" hidden></p>
       <p class="calc">0개에서 시작할 때는 첫 매수 뒤 그 평가금을 직전 V, 남은 돈을 현재 Pool, 1개를 보유 개수로 넣고 1주차부터 계산합니다(7기: 71.17 / 28.83 / 1개).</p>
     </form>
 
@@ -221,10 +226,17 @@ details li{margin:4px 0}
     <div class="btres">
       <p class="finding" id="btFind">–</p>
       <div class="kpis" id="btKpis"></div>
+      <div class="send">
+        <button type="button" class="ghost" id="btToCalc">계산기로 가져가기</button>
+        <p class="calc" id="btToCalcNote"></p>
+      </div>
       <div>
         <p class="readout" id="btRead">그래프 위에 마우스를 올리면 그날의 계좌 총액이 나옵니다.</p>
         <div class="fig" id="btFig"><svg id="btChart" aria-label="VR 계좌 총액과 단순 적립 비교 그래프"></svg></div>
-        <label class="chk"><input type="checkbox" id="btLog" checked>로그 눈금</label>
+        <div class="opts">
+          <label class="chk"><input type="checkbox" id="btLog" checked>로그 눈금</label>
+          <label class="chk" id="btEtfWrap"><input type="checkbox" id="btEtf">QQQ·SPY 적립도 보기</label>
+        </div>
       </div>
       <div class="scroll"><table class="cmp">
         <thead><tr><th>같은 날짜·같은 금액</th><th>최종 총액</th><th>수익률</th><th>연환산</th><th>MDD</th></tr></thead>
@@ -803,6 +815,21 @@ $('f').addEventListener('input', compute);
 $('f').addEventListener('submit', (e) => e.preventDefault());
 $('reset').addEventListener('click', () => { fill(EXAMPLE); compute(); });
 $('reset62').addEventListener('click', () => { fill(EXAMPLE62); compute(); });
+// 백테스트 탭의 마지막 상태로 입력 채우기 (백테스트 스크립트가 window.VRBT_last를 둔다)
+function fromBacktest(d) {
+  const note = $('fromBt');
+  if (!d) { note.textContent = '백테스트 결과가 아직 없습니다. 백테스트 탭에서 설정을 확인해 주세요.'; note.hidden = false; return; }
+  fill({ week: d.week, formula: d.formula, mode: d.mode, v1: d.v1, pool: d.pool, shares: d.shares, price: d.price, g: d.g, flow: d.flow, bw: d.bw, lim: d.lim });
+  note.textContent = `백테스트 ${d.date} ${d.atPlan ? '계획일' : '종가'} 기준 ${d.week}주차 입력값입니다.` +
+    (d.atPlan ? '' : ' 사이클 중간이라 보유 개수·Pool은 그날까지의 체결을 반영한 값입니다.') +
+    ' 백테스트는 데이터의 시가·종가로 체결하므로 실제 계좌와 조금 다를 수 있습니다(7기는 10/5 시초가 차이로 Pool이 0.55달러 많음). 주문 전에 실제 보유 개수와 Pool로 바꿔 넣으세요.';
+  note.hidden = false;
+  compute();
+}
+$('fromBtBtn').addEventListener('click', () => fromBacktest(window.VRBT_last ? window.VRBT_last() : null));
+window.addEventListener('vr:fill-calc', (e) => fromBacktest(e.detail));
+$('reset').addEventListener('click', () => { $('fromBt').hidden = true; });
+$('reset62').addEventListener('click', () => { $('fromBt').hidden = true; });
 
 fill(Object.assign({}, EXAMPLE, lsGet(LS) || {}));
 compute();
@@ -849,6 +876,7 @@ function dataLine() {
   if (!b) { $('btData').textContent = '가격 데이터가 없습니다. TQQQ CSV를 올리거나 API 키로 받아 주세요.'; return; }
   const ev = BT.deriveEvents(b);
   $('btData').textContent = `TQQQ ${b.length.toLocaleString()}거래일 (${b[0].date} ~ ${b[b.length - 1].date}), 분할 ${Object.keys(ev.splits).length}회, 배당 ${Object.keys(ev.dividends).length}회. ${data.source}`;
+  $('btEtfWrap').hidden = !(data.qqq || data.spy);
   $('btStart').min = $('btEnd').min = b[0].date; $('btStart').max = $('btEnd').max = b[b.length - 1].date;
 }
 async function loadDefault() {
@@ -960,7 +988,10 @@ function render() {
   if (m.withdrawn) k.splice(2, 0, ['뺀 돈', money(m.withdrawn)]);
   $('btKpis').innerHTML = k.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   const row = (name, mm, color, me) => `<tr${me ? ' class="me"' : ''}><td><span class="sw" style="background:${color}"></span>${name}</td><td>${money(mm.finalTotal)}</td><td>${pct(mm.returnPct, 0)}</td><td>${pct(mm.xirr)}</td><td>${pct(mm.mdd)}</td></tr>`;
-  $('btCmp').innerHTML = row('VR', m, 'var(--ink)', true) + cmp.map((c) => row(c.name, c.r.metrics, c.color)).join('');
+  $('btCmp').innerHTML = row('VR', m, 'var(--ink)', true) + shown().map((c) => row(c.name, c.r.metrics, c.color)).join('');
+  const t2 = toCalc();
+  $('btToCalc').disabled = !t2;
+  $('btToCalcNote').textContent = t2 ? `${t2.date} ${t2.atPlan ? '계획일' : '종가'} 기준 ${t2.week}주차 입력값(직전 V ${f2(t2.v1)}, Pool ${f2(t2.pool)}, ${t2.shares}개, 현재가 ${f2(t2.price)})을 계산기에 채웁니다.` : '';
   $('btCyc').textContent = `(${m.cycles}개, 갭 ${m.gapCycles}개)`;
   $('btRows').innerHTML = $('btRows').closest('details').open ? rows() : '';
   draw();
@@ -979,7 +1010,7 @@ function draw() {
   if (!res || !W) { svg.innerHTML = ''; geo = null; return; }
   const log = $('btLog').checked;
   const ser = [{ name: 'VR', color: 'var(--ink)', w: 2.5, d: res.days }]
-    .concat(cmp.map((c) => ({ name: c.name.replace(' 적립', ''), color: c.color, w: 1.4, d: c.r.days })))
+    .concat(shown().map((c) => ({ name: c.name.replace(' 적립', ''), color: c.color, w: 1.4, d: c.r.days })))
     .concat([{ name: '넣은 돈', color: 'var(--buy)', w: 1.2, dash: '4 3', d: res.days.map((x) => ({ date: x.date, total: x.invested })) }]);
   const ms = (s) => Date.parse(s + 'T00:00:00Z');
   const x0 = ms(res.days[0].date), x1 = ms(res.days[res.days.length - 1].date) || x0 + 1;
@@ -1017,6 +1048,27 @@ function draw() {
 }
 const ro2 = new ResizeObserver(draw); ro2.observe(fig);
 $('btLog').addEventListener('change', draw);
+// 팬딩 중계는 TQQQ만 다루므로 QQQ·SPY 비교는 체크했을 때만 보여 준다.
+const LSE = 'vr-bt-etf';
+function shown() { return cmp.filter((c, i) => i === 0 || $('btEtf').checked); }
+$('btEtf').checked = lsGet(LSE) === '1';
+$('btEtf').addEventListener('change', () => { lsSet(LSE, $('btEtf').checked ? '1' : '0'); render(); });
+
+// 계산기로 보낼 값: 마지막 날이 계획일이면 그 주차의 입력, 아니면 다음 주차 입력(그날 종가·보유·Pool)
+function toCalc() {
+  if (!res || !res.cycles.length) return null;
+  const o = readIn(), c = res.cycles[res.cycles.length - 1], d = res.days[res.days.length - 1];
+  const base = { formula: o.btFormula, mode: o.btMode, g: o.btG, flow: o.btMode === 'hold' ? 0 : o.btFlow, bw: o.btBw, lim: o.btLim };
+  if (d.date === c.date) return { ...base, atPlan: true, date: c.date, week: c.week, v1: c.v1, pool: c.pool, shares: c.shares, price: VR.round2(c.close) };
+  return { ...base, atPlan: false, date: d.date, week: c.week + 2, v1: c.v, pool: VR.round2(d.cash), shares: d.shares, price: VR.round2(d.close) };
+}
+window.VRBT_last = toCalc;
+$('btToCalc').addEventListener('click', () => {
+  const d = toCalc(); if (!d) return;
+  window.dispatchEvent(new CustomEvent('vr:fill-calc', { detail: d }));
+  location.hash = '#calc';
+  window.scrollTo(0, 0);
+});
 fig.addEventListener('pointermove', (ev) => {
   if (!geo) return;
   const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
