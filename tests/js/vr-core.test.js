@@ -1,7 +1,21 @@
-// web/vr-core.js 를 CLAUDE.md 4장 케이스로 검증. 실행: node --test tests/js
+// web/index.html 안의 계산 로직(VR-CORE 블록)을 CLAUDE.md 4장 케이스로 검증.
+// 실행: node --test tests/js/vr-core.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const VR = require('../../web/vr-core.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function loadCore() {
+  const html = fs.readFileSync(path.join(__dirname, '../../web/index.html'), 'utf8');
+  const m = html.match(/\/\* VR-CORE START \*\/([\s\S]*?)\/\* VR-CORE END \*\//);
+  if (!m) throw new Error('index.html에서 VR-CORE 블록을 찾을 수 없습니다');
+  // 같은 realm에서 실행해야 배열 비교(deepEqual)가 프로토타입 차이로 깨지지 않는다.
+  const mod = { exports: {} };
+  vm.runInThisContext('(function (module) {' + m[1] + '\n})')(mod);
+  return mod.exports;
+}
+const VR = loadCore();
 
 const prices = (r) => r.map((x) => x.price);
 const pools = (r) => r.map((x) => x.pool);

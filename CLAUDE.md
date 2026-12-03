@@ -131,12 +131,12 @@ k번째 행:
 ## 8. 만들 것 (제안)
 1. 순수 계산 모듈: `next_v()`(기본·실력), `bands()`, `buy_table()`, `sell_table()`, `market_buy_suggestion()`
 2. 4장의 케이스 A~D를 그대로 쓰는 단위 테스트
-3. 입력 폼 → 2주치 주문표 출력. **웹 페이지로 결정**(`web/index.html` + `web/vr-core.js`).
+3. 입력 폼 → 2주치 주문표 출력. **웹 페이지로 결정**(`web/index.html` 한 파일, 계산 로직 내장).
 4. 사이클 기록(V, E, Pool, 거래액 이력)과 최대·최소 그래프. 웹 페이지에 포함.
 
 ## 9. 개발 규칙
 - **커밋은 사용자 확인을 받은 뒤에만 한다.** 변경을 보여 주고 승인받기 전에는 커밋·푸시하지 않는다.
-- 계산 로직은 Python(`vr/core.py`)과 JS(`web/vr-core.js`) 두 벌이다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌린다.
+- 계산 로직은 Python(`vr/core.py`)과 JS(`web/index.html`의 `/* VR-CORE START */`~`END` 블록) 두 벌이다. JS 테스트는 이 블록을 잘라 실행한다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌린다.
   - `python3 -m pytest -q`
   - `node --test tests/js/vr-core.test.js`
 - 내부 계산은 반올림 없이 원값으로 하고, 표시할 때만 소수 둘째 자리 사사오입한다(Pool 225.04 검증).

@@ -11,6 +11,8 @@
 
 https://claude.ai/artifact/C1koNonCRUR9iZGyZQhasC (소유자만 열 수 있는 비공개 페이지)
 
+`web/index.html` 파일 하나만 내려받아 브라우저로 열어도 됩니다. 이때 기록은 계정이 아니라 그 브라우저에만 저장되고, 다른 기기나 위 링크 페이지와는 공유되지 않습니다.
+
 1. **값 입력**: 주차, 공식(실력·기본), 방식(적립·거치·인출), 직전 V, 현재 Pool, 보유 개수, 현재가, G, 적립금 또는 인출금을 넣습니다.
    - 평가금 E는 보유 개수 × 현재가로 자동 계산됩니다.
    - 밴드 폭(기본 ±15%), Pool 한도(적립식 75 / 거치식 50 / 인출식 25%), 매도표 행 수도 바꿀 수 있습니다.
@@ -41,11 +43,10 @@ https://claude.ai/artifact/C1koNonCRUR9iZGyZQhasC (소유자만 열 수 있는 �
 ## 파일 구성
 
 ```
-web/index.html         웹 페이지 (입력, 주문표, 기록, 그래프)
-web/vr-core.js         웹 페이지가 쓰는 계산 로직
+web/index.html         웹 페이지 한 파일 (입력, 주문표, 기록, 그래프, 계산 로직 포함)
 vr/core.py             같은 계산 로직의 Python 버전
 tests/test_core.py     Python 테스트 (실제 중계 숫자 케이스 A~D)
-tests/js/              JS 테스트 (같은 케이스)
+tests/js/              index.html 안의 계산 로직 테스트 (같은 케이스)
 CLAUDE.md              공식, 검증 케이스, 운영 규칙, 미확인 사항
 ```
 
@@ -71,4 +72,4 @@ python3 -m pytest -q
 node --test tests/js/vr-core.test.js
 ```
 
-계산 로직은 Python과 JS 두 곳에 있습니다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌려 주세요.
+계산 로직은 Python(`vr/core.py`)과 `web/index.html` 안의 `VR-CORE` 블록 두 곳에 있습니다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌려 주세요.
