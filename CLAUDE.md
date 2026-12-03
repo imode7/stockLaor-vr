@@ -188,6 +188,8 @@ k번째 행:
 
 ## 10. 개발 규칙
 - **커밋은 사용자 확인을 받은 뒤에만 한다.** 변경을 보여 주고 승인받기 전에는 커밋·푸시하지 않는다.
+- **커밋 메시지는 한글로, 이해하기 쉽게 쓴다.** 첫 줄은 무엇을 바꿨는지 한 문장으로, 본문은 왜 바꿨는지와 주요 변경을 짧은 항목으로 적는다.
+- `HANDOFF.md`(인계 문서)는 커밋하지 않는다.
 - 계산 로직은 Python(`vr/core.py`, `vr/backtest.py`)과 JS(`web/index.html`의 `/* VR-CORE START */`~`END`, `/* VR-BACKTEST START */`~`END` 블록) 두 벌이다. JS 테스트는 이 블록을 잘라 실행한다. 한쪽을 고치면 다른 쪽도 같이 고치고 양쪽 테스트를 모두 돌린다.
   - `python3 -m pytest -q`
   - `node --test tests/js/*.test.js`
