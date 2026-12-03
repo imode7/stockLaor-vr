@@ -1,0 +1,63 @@
+// web/vr-core.js 를 CLAUDE.md 4장 케이스로 검증. 실행: node --test tests/js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const VR = require('../../web/vr-core.js');
+
+const prices = (r) => r.map((x) => x.price);
+const pools = (r) => r.map((x) => x.pool);
+const shares = (r) => r.map((x) => x.shares);
+
+test('반올림은 사사오입', () => {
+  assert.equal(VR.round2(3744.32 / 39), 96.01);
+  assert.equal(VR.round2(2.675), 2.68);
+  assert.equal(VR.round2(1.005), 1.01);
+});
+
+test('케이스 A: 91주차', () => {
+  const buys = VR.buyTable(2767.54, 40, 268.31, 0.75);
+  assert.deepEqual(shares(buys), [41, 42]);
+  assert.deepEqual(prices(buys), [69.19, 67.5]);
+  assert.deepEqual(pools(buys), [199.12, 131.62]);
+  assert.equal(VR.buyTable(2767.54, 40, 268.31, null, 3)[2].price, 65.89);
+  const sells = VR.sellTable(3744.32, 40, 268.31, 4);
+  assert.deepEqual(shares(sells), [39, 38, 37, 36]);
+  assert.deepEqual(prices(sells), [93.61, 96.01, 98.53, 101.2]);
+  assert.deepEqual(pools(sells), [361.92, 457.93, 556.46, 657.66]);
+});
+
+test('케이스 B: 실력공식 62주차', () => {
+  const o = { formula: 'skill', v1: 15205.76, pool: 76.73, g: 11, e: 5282.11, flow: 250,
+              shares: 233, mode: 'accumulate', sellRows: 13 };
+  const p = VR.planCycle(o);
+  assert.equal(VR.round2(p.v), 13966.69);
+  assert.equal(VR.round2(p.min), 11871.69);
+  assert.equal(VR.round2(p.max), 16061.69);
+  assert.equal(VR.round2(p.p0), 326.73);
+  const buys = VR.buyTable(p.min, 233, p.p0, null, 5);
+  assert.deepEqual(prices(buys), [50.95, 50.73, 50.52, 50.3, 50.09]);
+  assert.deepEqual(pools(buys).slice(0, 2), [275.78, 225.04]);
+  assert.deepEqual(prices(p.sells).slice(0, 3), [68.93, 69.23, 69.53]);
+  assert.deepEqual(pools(p.sells).slice(0, 2), [395.66, 464.9]);
+  const last = p.sells[p.sells.length - 1];
+  assert.deepEqual([last.shares, last.price, last.pool], [220, 72.68, 1246.81]);
+  assert.equal(VR.marketBuySuggestion(326.73, 22.67, 0.75), 10);
+});
+
+test('케이스 C: 기본공식', () => {
+  assert.equal(VR.nextVBasic(9000, 1000, 10, 250), 9350);
+  assert.equal(VR.nextV({ v1: 9000, pool: 1000, g: 10, flow: 250 }), 9350);
+});
+
+test('케이스 D: 개요 글 매수표', () => {
+  const r = VR.buyTable(10509.46, 176, 383.14, null, 5);
+  assert.deepEqual(shares(r), [177, 178, 179, 180, 181]);
+  assert.deepEqual(prices(r), [59.71, 59.38, 59.04, 58.71, 58.39]);
+  assert.deepEqual(pools(r), [323.43, 264.05, 205.01, 146.3, 87.91]);
+});
+
+test('경계값', () => {
+  assert.deepEqual(shares(VR.sellTable(1000, 3, 0, 10)), [2, 1, 0]);
+  assert.throws(() => VR.buyTable(100, 0, 10));
+  assert.throws(() => VR.nextV({ formula: 'skill', v1: 1, pool: 1, g: 10 }));
+  assert.throws(() => VR.bands(100, 1.5));
+});
